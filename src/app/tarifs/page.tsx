@@ -103,7 +103,7 @@ export default function TariffArticlesPage() {
             <tr>
               <th>Référence</th>
               <th>Désignation</th>
-              <th>Véhicule</th>
+              <th>Véhicules</th>
               <th className="num">Fournisseurs</th>
               <th className="num">Meilleur prix</th>
               <th className="actions">Actions</th>
@@ -133,7 +133,11 @@ export default function TariffArticlesPage() {
                   </td>
                   <td style={{ fontWeight: 600 }}>{a.designation}</td>
                   <td>
-                    {a.brand_name} {a.model_name}
+                    {a.is_universal ? (
+                      <span className="badge accent">Universel</span>
+                    ) : (
+                      a.vehicle
+                    )}
                   </td>
                   <td className="num">
                     {a.supplier_count > 0 ? (
@@ -229,32 +233,23 @@ function ArticleForm({
 }) {
   const [reference, setReference] = useState(article?.reference ?? "");
   const [designation, setDesignation] = useState(article?.designation ?? "");
-  const [modelId, setModelId] = useState(article?.model_id ?? "");
+  const [universal, setUniversal] = useState(article?.is_universal ?? false);
+  // Modèles choisis, toutes marques confondues : id → « Marque Modèle »
+  const [selected, setSelected] = useState<Map<string, string>>(
+    () =>
+      new Map(article?.models.map((m) => [m.id, `${m.brand_name} ${m.name}`])),
+  );
   const [notes, setNotes] = useState(article?.notes ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const brands = useAsync(() => api.listTariffBrands(), []);
-  // brand sélectionnée : déduite du modèle en édition, ou choisie
-  const [brandId, setBrandId] = useState("");
+  // Marque dont on affiche les modèles ; en changer garde les modèles déjà cochés.
+  const [brandId, setBrandId] = useState(article?.models[0]?.brand_id ?? "");
   const models = useAsync(
     () => (brandId ? api.listTariffModels(brandId) : Promise.resolve([])),
     [brandId],
   );
-
-  // En édition : retrouver la marque du modèle existant pour pré-sélectionner
-  useEffect(() => {
-    if (article?.model_id && !brandId) {
-      // on charge tous les modèles une fois pour retrouver la marque du modèle courant
-      api
-        .listTariffModels()
-        .then((all) => {
-          const m = all.find((x) => x.id === article.model_id);
-          if (m) setBrandId(m.brand_id);
-        })
-        .catch(() => {});
-    }
-  }, [article, brandId]);
 
   // À la création : proposer une référence auto
   useEffect(() => {
@@ -265,20 +260,30 @@ function ArticleForm({
       .catch(() => {});
   }, [article]);
 
+  function toggle(id: string, label: string) {
+    setSelected((prev) => {
+      const next = new Map(prev);
+      if (!next.delete(id)) next.set(id, label);
+      return next;
+    });
+  }
+
   async function submit() {
     setError(null);
     if (!designation.trim()) {
       setError("La désignation est obligatoire.");
       return;
     }
-    if (!modelId) {
-      setError("Choisissez le véhicule (marque et modèle).");
+    if (!universal && selected.size === 0) {
+      setError(
+        "Cochez au moins un modèle, ou choisissez « Tous les véhicules ».",
+      );
       return;
     }
     const body: TariffArticleInput = {
       reference: reference.trim() || null,
       designation: designation.trim(),
-      model_id: modelId,
+      model_ids: universal ? [] : Array.from(selected.keys()),
       notes: notes.trim() || null,
     };
     setBusy(true);
@@ -310,53 +315,6 @@ function ArticleForm({
     >
       {error && <ErrorBox message={error} />}
 
-      {/* Véhicule : marque puis modèle */}
-      <div
-        className="form-grid"
-        style={{ gridTemplateColumns: "1fr 1fr", marginBottom: 12 }}
-      >
-        <div className="field">
-          <label>
-            Marque <span className="required">*</span>
-          </label>
-          <select
-            className="select"
-            value={brandId}
-            onChange={(e) => {
-              setBrandId(e.target.value);
-              setModelId("");
-            }}
-          >
-            <option value="">Choisir…</option>
-            {brands.data?.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="field">
-          <label>
-            Modèle <span className="required">*</span>
-          </label>
-          <select
-            className="select"
-            value={modelId}
-            onChange={(e) => setModelId(e.target.value)}
-            disabled={!brandId}
-          >
-            <option value="">
-              {brandId ? "Choisir…" : "Choisissez d'abord la marque"}
-            </option>
-            {models.data?.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-
       <div
         className="form-grid"
         style={{ gridTemplateColumns: "1fr 2fr", marginBottom: 12 }}
@@ -383,6 +341,101 @@ function ArticleForm({
           />
         </div>
       </div>
+
+      <div className="field" style={{ marginBottom: 6 }}>
+        <label>
+          Véhicules <span className="required">*</span>
+        </label>
+      </div>
+      <div
+        className="row-flex"
+        style={{ gap: 16, flexWrap: "wrap", marginBottom: 12 }}
+      >
+        <label className="checkbox-item">
+          <input
+            type="radio"
+            name="fit"
+            checked={!universal}
+            onChange={() => setUniversal(false)}
+          />
+          Certains modèles
+        </label>
+        <label className="checkbox-item">
+          <input
+            type="radio"
+            name="fit"
+            checked={universal}
+            onChange={() => setUniversal(true)}
+          />
+          Tous les véhicules (huile de frein, liquide…)
+        </label>
+      </div>
+
+      {!universal && (
+        <div style={{ marginBottom: 12 }}>
+          {selected.size > 0 && (
+            <div className="chips" style={{ marginBottom: 8 }}>
+              {Array.from(selected, ([id, label]) => (
+                <span key={id} className="chip">
+                  {label}
+                  <button
+                    type="button"
+                    className="chip-x"
+                    onClick={() => toggle(id, label)}
+                    aria-label={`Retirer ${label}`}
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+          <div className="field" style={{ marginBottom: 8 }}>
+            <label>Marque</label>
+            <select
+              className="select"
+              value={brandId}
+              onChange={(e) => setBrandId(e.target.value)}
+            >
+              <option value="">Choisir une marque…</option>
+              {brands.data?.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          {!brandId ? (
+            <div className="muted" style={{ fontSize: 12 }}>
+              Choisissez une marque et cochez ses modèles, puis passez à une
+              autre marque si besoin.
+            </div>
+          ) : models.loading ? (
+            <Loading />
+          ) : models.data?.length ? (
+            <div className="checkbox-grid">
+              {models.data.map((m) => (
+                <label key={m.id} className="checkbox-item">
+                  <input
+                    type="checkbox"
+                    checked={selected.has(m.id)}
+                    onChange={() => toggle(m.id, `${m.brand_name} ${m.name}`)}
+                  />
+                  {m.name}
+                </label>
+              ))}
+            </div>
+          ) : (
+            <div className="muted" style={{ fontSize: 12 }}>
+              Aucun modèle pour cette marque.
+            </div>
+          )}
+          <div className="muted" style={{ fontSize: 12, marginTop: 8 }}>
+            Il manque une marque ou un modèle ? Ajoutez-le dans{" "}
+            <Link className="btn-link" href="/tarifs/vehicules">Marques &amp; modèles</Link>.
+          </div>
+        </div>
+      )}
 
       <div className="field">
         <label>Notes</label>
