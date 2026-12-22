@@ -12,6 +12,7 @@ import {
   Modal,
   useToast,
 } from "@/components/ui";
+import { ImageSlot } from "@/components/ImageSlot";
 
 export default function ModelsPage() {
   const toast = useToast();
@@ -23,7 +24,7 @@ export default function ModelsPage() {
 
   const brands = useAsync(() => api.listBrands(), []);
   const models = useAsync(
-    () => api.listModels({ brand_id: brandFilter || undefined }),
+    () => api.listModels({ brand_id: brandFilter || undefined, limit: 1000 }),
     [brandFilter]
   );
 
@@ -84,6 +85,7 @@ export default function ModelsPage() {
         <table>
           <thead>
             <tr>
+              <th style={{ width: 110 }}>Photo</th>
               <th>Modèle</th>
               <th>Marque</th>
               <th className="actions">Actions</th>
@@ -92,13 +94,13 @@ export default function ModelsPage() {
           <tbody>
             {models.loading && !models.data ? (
               <tr>
-                <td colSpan={3}>
+                <td colSpan={4}>
                   <Loading />
                 </td>
               </tr>
             ) : models.data && models.data.items.length === 0 ? (
               <tr>
-                <td colSpan={3}>
+                <td colSpan={4}>
                   <EmptyState
                     message="Aucun modèle"
                     hint="Créez un modèle et rattachez-le à une marque."
@@ -108,6 +110,15 @@ export default function ModelsPage() {
             ) : (
               models.data?.items.map((m) => (
                 <tr key={m.id}>
+                  <td>
+                    <ImageSlot
+                      wide
+                      url={m.thumbnail_url}
+                      label={`photo du modèle ${m.name}`}
+                      onUpload={(f) => api.uploadModelPhoto(m.id, f).then(models.reload)}
+                      onRemove={() => api.deleteModelPhoto(m.id).then(models.reload)}
+                    />
+                  </td>
                   <td style={{ fontWeight: 500 }}>{m.name}</td>
                   <td>{brandName.get(m.brand_id) || <span className="muted">—</span>}</td>
                   <td className="actions">

@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState, useRef } from "react";
-import { api, ApiError, downloadWithAuth } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
+import { viewPdf } from "@/components/PdfViewer";
 import { useAsync } from "@/lib/useAsync";
 import { formatDate, formatFCFA, formatNumber } from "@/lib/format";
 import type {
@@ -387,12 +388,13 @@ function SaleDetail({ id, onClose }: { id: string; onClose: () => void }) {
     if (!inv) return;
     setDownloading(true);
     try {
-      await downloadWithAuth(
+      await viewPdf(
         api.invoicePdfUrl(inv.id),
         `${inv.invoice_number}.pdf`,
+        `Facture ${inv.invoice_number}`,
       );
     } catch {
-      toast.push("Téléchargement impossible.", "error");
+      toast.push("Facture indisponible.", "error");
     } finally {
       setDownloading(false);
     }
@@ -474,7 +476,7 @@ function SaleDetail({ id, onClose }: { id: string; onClose: () => void }) {
                     <div>
                       <span
                         className="badge"
-                        style={{ background: "#dcfce7", color: "#166534" }}
+                        style={{ background: "var(--success-soft)", color: "var(--success)" }}
                       >
                         Facturée
                       </span>
@@ -497,16 +499,14 @@ function SaleDetail({ id, onClose }: { id: string; onClose: () => void }) {
                       onClick={downloadInvoice}
                       disabled={downloading}
                     >
-                      {downloading
-                        ? "Téléchargement…"
-                        : "⬇ Télécharger la facture"}
+                      {downloading ? "Ouverture…" : "Voir la facture"}
                     </button>
                   </div>
                   {inv.diverged && (
                     <div
                       className="warn-banner"
                       style={{
-                        background: "#fffbeb",
+                        background: "var(--warning-soft)",
                         color: "#92600a",
                         marginTop: 8,
                       }}
@@ -522,7 +522,7 @@ function SaleDetail({ id, onClose }: { id: string; onClose: () => void }) {
                 <div className="invoice-head">
                   <span
                     className="badge"
-                    style={{ background: "#f3f4f6", color: "#6b7280" }}
+                    style={{ background: "var(--bg)", color: "var(--text-muted)" }}
                   >
                     Non facturée
                   </span>
@@ -802,7 +802,7 @@ function SaleLinesEditor({
                   <tr
                     key={l.key}
                     style={
-                      fullyDelivered ? { background: "#fffbeb" } : undefined
+                      fullyDelivered ? { background: "var(--warning-soft)" } : undefined
                     }
                   >
                     <td>

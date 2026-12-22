@@ -12,6 +12,7 @@ import type {
   SupplierPriceRow,
   TariffPriceInput,
 } from "@/lib/types";
+import { TariffComparisonButton } from "@/components/TariffComparisonButton";
 import {
   ConfirmDialog,
   EmptyState,
@@ -47,6 +48,7 @@ export default function ParArticlePage() {
           <h1>Prix par article</h1>
           <div className="sub">Comparez les fournisseurs pour un article</div>
         </div>
+        <TariffComparisonButton />
       </div>
 
       <div className="toolbar">

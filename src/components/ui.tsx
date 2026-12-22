@@ -126,6 +126,7 @@ export function ConfirmDialog({
   onConfirm,
   onCancel,
   busy,
+  tone = "danger",
 }: {
   title: string;
   message: string;
@@ -133,6 +134,7 @@ export function ConfirmDialog({
   onConfirm: () => void;
   onCancel: () => void;
   busy?: boolean;
+  tone?: "danger" | "primary";
 }) {
   return (
     <Modal
@@ -143,7 +145,7 @@ export function ConfirmDialog({
           <button className="btn" onClick={onCancel} disabled={busy}>
             Annuler
           </button>
-          <button className="btn btn-danger" onClick={onConfirm} disabled={busy}>
+          <button className={`btn btn-${tone}`} onClick={onConfirm} disabled={busy}>
             {busy ? "…" : confirmLabel}
           </button>
         </>

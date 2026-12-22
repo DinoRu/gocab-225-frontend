@@ -3,6 +3,14 @@
 
 import type {
   BulkResult,
+  OrderReturn,
+  OrderReturnsInfo,
+  ProAccount,
+  ProDocKind,
+  ProRequestInput,
+  ReturnActionInput,
+  ReturnCreateInput,
+  VinLookup,
   DashboardPeriodParam,
   DashboardResponse,
   Page,
@@ -75,12 +83,71 @@ import type {
   TariffBrand,
   TariffModel,
   SalesInvoice,
+  CatalogueItem,
+  CatalogueItemInput,
+  CatalogueItemSummary,
+  CatalogueFacets,
+  CatalogueListQuery,
+  CataloguePhoto,
+  ShopProduct,
+  ShopProductDetail,
+  ShopProductQuery,
+  ShopFacets,
+  Cart,
+  CartLineInput,
+  ShopOrder,
+  ShopOrderAdmin,
+  FulfillmentChoice,
+  MarketplaceDashboard,
+  OrderReview,
+  PaymentOperator,
+  OrderProductReview,
+  ProductReview,
+  ProductReviewAdminSummary,
+  ProductReviewInput,
+  ProductReviewsPage,
+  ReviewInput,
+  ReviewSummary,
+  PickupPoint,
+  PickupPointInput,
+  ConversationSummary,
+  ConversationDetail,
+  MessageReportReason,
+  RegisterInput,
+  ClientProfile,
+  ProfileUpdate,
+  ClientVehicle,
+  ClientVehicleInput,
+  ClientAddress,
+  ClientAddressInput,
+  VehicleOption,
+  ShopOrderStatus,
+  VinPattern,
+  VinPatternPage,
+  VinPatternStatus,
+  SearchSynonym,
+  AdminStatus,
+  ShopStatus,
+  StatusInput,
+  AdminVideo,
+  ShopVideo,
+  VideoEventKind,
+  VideoFeedPage,
+  VideoInput,
 } from "./types";
 
-const BASE_URL =
-  (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "") +
-  "/api/v1";
+const API_ORIGIN = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "");
+const BASE_URL = API_ORIGIN + "/api/v1";
 
+// Le backend renvoie certains chemins absolus côté API (ex. « /api/v1/catalogue/photos/… ») :
+// on les préfixe par l'origine de l'API pour pouvoir les utiliser dans un <img src>.
+export function apiAssetUrl(path: string): string {
+  if (/^https?:\/\//.test(path)) return path;
+  return API_ORIGIN + (path.startsWith("/") ? path : "/" + path);
+}
+
+
+const convBase = (side: "client" | "admin") => (side === "client" ? "/shop/conversations" : "/conversations");
 
 const ACCESS_KEY = "gocab_token";
 const REFRESH_KEY = "gocab_refresh";
@@ -176,12 +243,14 @@ async function request<T>(
   opts: { query?: Query; body?: unknown } = {},
   _retry = false
 ): Promise<T> {
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  // FormData (envoi de fichiers) : le navigateur pose lui-même le Content-Type multipart.
+  const isForm = typeof FormData !== "undefined" && opts.body instanceof FormData;
+  const headers: Record<string, string> = isForm ? {} : { "Content-Type": "application/json" };
   const token = getToken();
   if (token) headers["Authorization"] = `Bearer ${token}`;
 
   const init: RequestInit = { method, headers, cache: "no-store" };
-  if (opts.body !== undefined) init.body = JSON.stringify(opts.body);
+  if (opts.body !== undefined) init.body = isForm ? (opts.body as FormData) : JSON.stringify(opts.body);
 
   let res: Response;
   try {
@@ -196,6 +265,7 @@ async function request<T>(
     if (newAccess) {
       return request<T>(method, path, opts, true); // rejoue avec le nouveau token
     }
+    if (!token) throw new ApiError(401, "Connectez-vous pour continuer.");
     // Refresh échoué → vraie déconnexion.
     clearToken();
     if (onUnauthorized) onUnauthorized();
@@ -305,6 +375,22 @@ export const api = {
   },
   deleteBrand(id: string): Promise<void> {
     return request<void>("DELETE", `/vehicle-brands/${id}`);
+  },
+  uploadBrandLogo(id: string, file: File): Promise<VehicleBrand> {
+    const form = new FormData();
+    form.append("file", file);
+    return request<VehicleBrand>("POST", `/vehicle-brands/${id}/logo`, { body: form });
+  },
+  deleteBrandLogo(id: string): Promise<VehicleBrand> {
+    return request<VehicleBrand>("DELETE", `/vehicle-brands/${id}/logo`);
+  },
+  uploadModelPhoto(id: string, file: File): Promise<VehicleModel> {
+    const form = new FormData();
+    form.append("file", file);
+    return request<VehicleModel>("POST", `/vehicle-models/${id}/photo`, { body: form });
+  },
+  deleteModelPhoto(id: string): Promise<VehicleModel> {
+    return request<VehicleModel>("DELETE", `/vehicle-models/${id}/photo`);
   },
   brandModels(brandId: string): Promise<VehicleModel[]> {
     return request<VehicleModel[]>("GET", `/vehicle-brands/${brandId}/models`);
@@ -572,6 +658,28 @@ export const api = {
     return data;
   },
 
+
+  async register(data: RegisterInput): Promise<{ access_token: string; refresh_token: string }> {
+    let res: Response;
+    try {
+      res = await fetch(buildUrl("/auth/register"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      });
+    } catch {
+      throw new ApiError(0, "Impossible de joindre l'API.");
+    }
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      const d = json?.detail;
+      const msg = Array.isArray(d)
+        ? d.map((x: { msg?: string }) => x.msg).filter(Boolean).join(" · ")
+        : d || "Inscription impossible.";
+      throw new ApiError(res.status, msg);
+    }
+    return json;
+  },
 
   me(): Promise<CurrentUser> {
     return request<CurrentUser>("GET", "/auth/me");
@@ -861,6 +969,11 @@ export const api = {
     return request<ArticlePricesView>("GET", `/tariffs/articles/${id}/prices`);
   },
 
+  // Excel : tous les articles, une colonne par fournisseur
+  tariffComparisonUrl(): string {
+    return buildUrl("/tariffs/comparison/export");
+  },
+
   // ============ TARIFS : Prix ============
   createTariffPrice(body: TariffPriceInput): Promise<TariffPrice> {
     return request<TariffPrice>("POST", "/tariffs/prices", { body });
@@ -924,14 +1037,563 @@ export const api = {
   invoicePdfUrl(invoiceId: string): string {
     return buildUrl(`/sales/invoices/${invoiceId}/pdf`);
   },
+
+  // ---- Catalogue ----
+  listCatalogue(query: CatalogueListQuery = {}): Promise<Page<CatalogueItemSummary>> {
+    return request<Page<CatalogueItemSummary>>("GET", "/catalogue", { query: { limit: 24, ...query } });
+  },
+  catalogueFacets(): Promise<CatalogueFacets> {
+    return request<CatalogueFacets>("GET", "/catalogue/facets");
+  },
+  getCatalogueItem(id: string): Promise<CatalogueItem> {
+    return request<CatalogueItem>("GET", `/catalogue/${id}`);
+  },
+  createCatalogueItem(body: CatalogueItemInput): Promise<CatalogueItem> {
+    return request<CatalogueItem>("POST", "/catalogue", { body });
+  },
+  updateCatalogueItem(id: string, body: Partial<CatalogueItemInput>): Promise<CatalogueItem> {
+    return request<CatalogueItem>("PATCH", `/catalogue/${id}`, { body });
+  },
+  deleteCatalogueItem(id: string): Promise<void> {
+    return request<void>("DELETE", `/catalogue/${id}`);
+  },
+  uploadCataloguePhotos(id: string, files: File[], caption?: string): Promise<CataloguePhoto[]> {
+    const form = new FormData();
+    files.forEach((f) => form.append("files", f));
+    if (caption) form.append("caption", caption);
+    return request<CataloguePhoto[]>("POST", `/catalogue/${id}/photos`, { body: form });
+  },
+  updateCataloguePhoto(
+    id: string,
+    photoId: string,
+    body: { caption?: string | null; is_primary?: boolean; position?: number },
+  ): Promise<CataloguePhoto> {
+    return request<CataloguePhoto>("PATCH", `/catalogue/${id}/photos/${photoId}`, { body });
+  },
+  deleteCataloguePhoto(id: string, photoId: string): Promise<void> {
+    return request<void>("DELETE", `/catalogue/${id}/photos/${photoId}`);
+  },
+  importCataloguePhotoFromUrl(id: string, url: string, caption?: string | null): Promise<CataloguePhoto> {
+    return request<CataloguePhoto>("POST", `/catalogue/${id}/photos/from-url`, {
+      body: { url, caption: caption || null },
+    });
+  },
+  // Réception (+delta), sortie (−delta) ou inventaire (set_to).
+  adjustCatalogueStock(id: string, body: { set_to: number } | { delta: number }): Promise<CatalogueItem> {
+    return request<CatalogueItem>("POST", `/catalogue/${id}/stock`, { body });
+  },
+
+  // ---- Boutique (client) ----
+  shopProducts(query: ShopProductQuery = {}): Promise<Page<ShopProduct>> {
+    return request<Page<ShopProduct>>("GET", "/shop/products", { query: { limit: 24, ...query } });
+  },
+  shopFacets(): Promise<ShopFacets> {
+    return request<ShopFacets>("GET", "/shop/facets");
+  },
+  shopProduct(id: string): Promise<ShopProductDetail> {
+    return request<ShopProductDetail>("GET", `/shop/products/${id}`);
+  },
+  productReviews(
+    id: string,
+    query: { page?: number; limit?: number; rating?: number; sort?: "recent" | "best" | "worst" } = {},
+  ): Promise<ProductReviewsPage> {
+    return request<ProductReviewsPage>("GET", `/shop/products/${id}/reviews`, { query });
+  },
+  saveProductReview(id: string, body: ProductReviewInput): Promise<ProductReview> {
+    return request<ProductReview>("PUT", `/shop/products/${id}/review`, { body });
+  },
+
+  orderProductReviews(orderId: string): Promise<OrderProductReview[]> {
+    return request<OrderProductReview[]>("GET", `/shop/orders/${orderId}/product-reviews`);
+  },
+  getCart(): Promise<Cart> {
+    return request<Cart>("GET", "/shop/cart");
+  },
+  addToCart(itemId: string, quantity = 1): Promise<Cart> {
+    return request<Cart>("POST", "/shop/cart/items", { body: { item_id: itemId, quantity } });
+  },
+  setCartQuantity(itemId: string, quantity: number): Promise<Cart> {
+    return request<Cart>("PUT", `/shop/cart/items/${itemId}`, { body: { quantity } });
+  },
+  removeFromCart(itemId: string): Promise<Cart> {
+    return request<Cart>("DELETE", `/shop/cart/items/${itemId}`);
+  },
+  /** Panier d'un visiteur sans compte : prix, stock et totaux, sans rien enregistrer. */
+  previewCart(lines: CartLineInput[]): Promise<Cart> {
+    return request<Cart>("POST", "/shop/cart/preview", { body: { lines } });
+  },
+  /** À la connexion : le panier du visiteur rejoint celui du compte. */
+  mergeCart(lines: CartLineInput[]): Promise<Cart> {
+    return request<Cart>("POST", "/shop/cart/merge", { body: { lines } });
+  },
+  clearCart(): Promise<void> {
+    return request<void>("DELETE", "/shop/cart");
+  },
+  checkout(notes: string | null, choice: FulfillmentChoice): Promise<ShopOrder> {
+    return request<ShopOrder>("POST", "/shop/cart/checkout", {
+      body: { notes: notes || null, ...choice },
+    });
+  },
+  /** Points de retrait ouverts (carte de la boutique). */
+  pickupPoints(): Promise<PickupPoint[]> {
+    return request<PickupPoint[]>("GET", "/shop/pickup-points");
+  },
+  setOrderFulfillment(id: string, choice: FulfillmentChoice): Promise<ShopOrder> {
+    return request<ShopOrder>("PUT", `/shop/orders/${id}/fulfillment`, { body: choice });
+  },
+  /** Démarre un paiement Mobile Money : URL de la page de paiement de l'agrégateur. */
+  payOrder(id: string, operator?: PaymentOperator | null): Promise<{ payment_url: string; transaction_id: string; amount: string }> {
+    return request("POST", `/shop/orders/${id}/pay`, { body: operator ? { operator } : {} });
+  },
+  refreshMyPayment(id: string): Promise<ShopOrder> {
+    return request<ShopOrder>("POST", `/shop/orders/${id}/payment/refresh`, {});
+  },
+  simulationInfo(tx: string): Promise<{ transaction_id: string; amount: string; status: string; order_id: string; order_number: string; operator: PaymentOperator | null }> {
+    return request("GET", `/shop/payments/${encodeURIComponent(tx)}/simulation`);
+  },
+  simulatePayment(tx: string, outcome: "success" | "failure" | "cancel"): Promise<ShopOrder> {
+    return request<ShopOrder>("POST", `/shop/payments/${encodeURIComponent(tx)}/simulate`, { body: { outcome } });
+  },
+
+  // ---- Mon compte (client) ----
+  getProfile(): Promise<ClientProfile> {
+    return request<ClientProfile>("GET", "/shop/profile");
+  },
+  updateProfile(body: ProfileUpdate): Promise<ClientProfile> {
+    return request<ClientProfile>("PUT", "/shop/profile", { body });
+  },
+  uploadAvatar(file: File): Promise<ClientProfile> {
+    const form = new FormData();
+    form.append("file", file);
+    return request<ClientProfile>("POST", "/shop/profile/avatar", { body: form });
+  },
+  deleteAvatar(): Promise<ClientProfile> {
+    return request<ClientProfile>("DELETE", "/shop/profile/avatar");
+  },
+  uploadVehiclePhotos(vehicleId: string, files: File[]): Promise<ClientVehicle[]> {
+    const form = new FormData();
+    for (const f of files) form.append("files", f);
+    return request<ClientVehicle[]>("POST", `/shop/profile/vehicles/${vehicleId}/photos`, { body: form });
+  },
+  deleteVehiclePhoto(vehicleId: string, photoId: string): Promise<ClientVehicle[]> {
+    return request<ClientVehicle[]>("DELETE", `/shop/profile/vehicles/${vehicleId}/photos/${photoId}`);
+  },
+  changePassword(current_password: string, new_password: string): Promise<void> {
+    return request<void>("POST", "/shop/profile/password", { body: { current_password, new_password } });
+  },
+  vehicleOptions(): Promise<VehicleOption[]> {
+    return request<VehicleOption[]>("GET", "/shop/profile/vehicle-options");
+  },
+  myVehicles(): Promise<ClientVehicle[]> {
+    return request<ClientVehicle[]>("GET", "/shop/profile/vehicles");
+  },
+  saveVehicle(body: ClientVehicleInput, id?: string): Promise<ClientVehicle[]> {
+    return id
+      ? request<ClientVehicle[]>("PUT", `/shop/profile/vehicles/${id}`, { body })
+      : request<ClientVehicle[]>("POST", "/shop/profile/vehicles", { body });
+  },
+  setDefaultVehicle(id: string): Promise<ClientVehicle[]> {
+    return request<ClientVehicle[]>("POST", `/shop/profile/vehicles/${id}/default`, {});
+  },
+  deleteVehicle(id: string): Promise<ClientVehicle[]> {
+    return request<ClientVehicle[]>("DELETE", `/shop/profile/vehicles/${id}`);
+  },
+  myAddresses(): Promise<ClientAddress[]> {
+    return request<ClientAddress[]>("GET", "/shop/profile/addresses");
+  },
+  saveAddress(body: ClientAddressInput, id?: string): Promise<ClientAddress[]> {
+    return id
+      ? request<ClientAddress[]>("PUT", `/shop/profile/addresses/${id}`, { body })
+      : request<ClientAddress[]>("POST", "/shop/profile/addresses", { body });
+  },
+  setDefaultAddress(id: string): Promise<ClientAddress[]> {
+    return request<ClientAddress[]>("POST", `/shop/profile/addresses/${id}/default`, {});
+  },
+  deleteAddress(id: string): Promise<ClientAddress[]> {
+    return request<ClientAddress[]>("DELETE", `/shop/profile/addresses/${id}`);
+  },
+  myOrders(query: { status?: ShopOrderStatus; page?: number; limit?: number } = {}): Promise<Page<ShopOrder>> {
+    return request<Page<ShopOrder>>("GET", "/shop/orders", { query: { limit: 20, ...query } });
+  },
+  myOrder(id: string): Promise<ShopOrder> {
+    return request<ShopOrder>("GET", `/shop/orders/${id}`);
+  },
+  cancelMyOrder(id: string): Promise<ShopOrder> {
+    return request<ShopOrder>("POST", `/shop/orders/${id}/cancel`, {});
+  },
+  /** URL du PDF de la facture en vigueur de la commande (remise négociée comprise). */
+  myOrderInvoiceUrl(id: string): string {
+    return buildUrl(`/shop/orders/${id}/invoice/pdf`);
+  },
+  /** Accepte une offre de prix du vendeur : elle devient une commande (stock réservé). */
+  acceptOffer(id: string, choice?: FulfillmentChoice): Promise<ShopOrder> {
+    return request<ShopOrder>("POST", `/shop/orders/${id}/accept-offer`, {
+      body: choice ?? { fulfillment: "delivery", payment_method: "mobile_money" },
+    });
+  },
+  declineOffer(id: string): Promise<ShopOrder> {
+    return request<ShopOrder>("POST", `/shop/orders/${id}/decline-offer`, {});
+  },
+  confirmOrderReceived(id: string): Promise<ShopOrder> {
+    return request<ShopOrder>("POST", `/shop/orders/${id}/received`, {});
+  },
+  /** Dépose ou modifie l'avis du client sur une commande livrée. */
+  saveMyOrderReview(id: string, body: ReviewInput): Promise<ShopOrder> {
+    return request<ShopOrder>("PUT", `/shop/orders/${id}/review`, { body });
+  },
+
+  // ---- Messagerie (client) ----
+  myConversations(query: { page?: number; limit?: number } = {}): Promise<Page<ConversationSummary>> {
+    return request<Page<ConversationSummary>>("GET", "/shop/conversations", { query: { limit: 30, ...query } });
+  },
+  myUnreadMessages(): Promise<{ unread: number }> {
+    return request<{ unread: number }>("GET", "/shop/conversations/unread-count");
+  },
+  /** La discussion du client avec le vendeur (une seule, créée au besoin). */
+  myDiscussion(): Promise<ConversationDetail> {
+    return request<ConversationDetail>("GET", "/shop/conversations/mine");
+  },
+  myConversation(id: string): Promise<ConversationDetail> {
+    return request<ConversationDetail>("GET", `/shop/conversations/${id}`);
+  },
+  /** `orderId` : message envoyé depuis la page d'une commande (rattaché à cette commande). */
+  replyMyConversation(
+    id: string, body: string, itemId?: string | null, orderId?: string | null, replyToId?: string | null,
+  ): Promise<ConversationDetail> {
+    return request<ConversationDetail>("POST", `/shop/conversations/${id}/messages`, {
+      body: { body, item_id: itemId || null, order_id: orderId || null, reply_to_id: replyToId || null },
+    });
+  },
+  myOrderConversation(orderId: string): Promise<ConversationDetail> {
+    return request<ConversationDetail>("POST", `/shop/orders/${orderId}/conversation`, {});
+  },
+
+  // ---- Messagerie (admin) ----
+  listConversations(
+    query: { unread?: boolean; client_id?: string; search?: string; page?: number; limit?: number } = {},
+  ): Promise<Page<ConversationSummary>> {
+    return request<Page<ConversationSummary>>("GET", "/conversations", { query: { limit: 30, ...query } });
+  },
+  adminUnreadMessages(): Promise<{ unread: number }> {
+    return request<{ unread: number }>("GET", "/conversations/unread-count");
+  },
+  getConversation(id: string): Promise<ConversationDetail> {
+    return request<ConversationDetail>("GET", `/conversations/${id}`);
+  },
+  replyConversation(
+    id: string, body: string, itemId?: string | null, orderId?: string | null, replyToId?: string | null,
+  ): Promise<ConversationDetail> {
+    return request<ConversationDetail>("POST", `/conversations/${id}/messages`, {
+      body: { body, item_id: itemId || null, order_id: orderId || null, reply_to_id: replyToId || null },
+    });
+  },
+  orderConversation(orderId: string): Promise<ConversationDetail> {
+    return request<ConversationDetail>("POST", `/conversations/for-order/${orderId}`, {});
+  },
+
+  // ---- Actions sur un message (client : /shop/conversations, équipe : /conversations) ----
+  // `orderId` : page d'une commande, la réponse ne contient que les messages de la commande.
+  setMessagePin(
+    side: "client" | "admin", conversationId: string, messageId: string, on: boolean, orderId?: string | null,
+  ): Promise<ConversationDetail> {
+    return request<ConversationDetail>(on ? "PUT" : "DELETE", `${convBase(side)}/${conversationId}/messages/${messageId}/pin`, {
+      query: { order_id: orderId || undefined },
+    });
+  },
+  setMessageStar(
+    side: "client" | "admin", conversationId: string, messageId: string, on: boolean, orderId?: string | null,
+  ): Promise<ConversationDetail> {
+    return request<ConversationDetail>(on ? "PUT" : "DELETE", `${convBase(side)}/${conversationId}/messages/${messageId}/star`, {
+      query: { order_id: orderId || undefined },
+    });
+  },
+  reportMessage(
+    side: "client" | "admin", conversationId: string, messageId: string,
+    reason: MessageReportReason, comment?: string | null, orderId?: string | null,
+  ): Promise<ConversationDetail> {
+    return request<ConversationDetail>("POST", `${convBase(side)}/${conversationId}/messages/${messageId}/report`, {
+      body: { reason, comment: comment || null },
+      query: { order_id: orderId || undefined },
+    });
+  },
+  deleteMessage(
+    side: "client" | "admin", conversationId: string, messageId: string, scope: "everyone" | "me", orderId?: string | null,
+  ): Promise<ConversationDetail> {
+    return request<ConversationDetail>("DELETE", `${convBase(side)}/${conversationId}/messages/${messageId}`, {
+      query: { scope, order_id: orderId || undefined },
+    });
+  },
+  /** Équipe : transférer un message vers d'autres discussions client (5 au plus). */
+  forwardMessage(conversationId: string, messageId: string, conversationIds: string[]): Promise<{ forwarded: number }> {
+    return request<{ forwarded: number }>("POST", `/conversations/${conversationId}/messages/${messageId}/forward`, {
+      body: { conversation_ids: conversationIds },
+    });
+  },
+
+  // ---- Commandes boutique (admin) ----
+  listShopOrders(
+    query: {
+      status?: ShopOrderStatus;
+      client_id?: string;
+      search?: string;
+      fulfillment?: "delivery" | "pickup";
+      pickup_point_id?: string;
+      page?: number;
+      limit?: number;
+    } = {},
+  ): Promise<Page<ShopOrderAdmin>> {
+    return request<Page<ShopOrderAdmin>>("GET", "/catalogue-orders", { query: { limit: 30, ...query } });
+  },
+  getShopOrder(id: string): Promise<ShopOrderAdmin> {
+    return request<ShopOrderAdmin>("GET", `/catalogue-orders/${id}`);
+  },
+  /** Remise négociée : prix unitaires accordés (TTC si TVA) → nouvelle facture annoncée au client. */
+  discountShopOrder(
+    id: string,
+    body: { lines: { line_id: string; unit_price: string }[]; message?: string | null },
+  ): Promise<ShopOrderAdmin> {
+    return request<ShopOrderAdmin>("POST", `/catalogue-orders/${id}/discount`, { body });
+  },
+  /** Offre de prix dans une discussion générale : pièces, quantités et prix accordés TTC. */
+  createOffer(body: {
+    conversation_id: string;
+    lines: { item_id: string; quantity: number; unit_price: string }[];
+    message?: string | null;
+  }): Promise<ShopOrderAdmin> {
+    return request<ShopOrderAdmin>("POST", "/catalogue-orders/offers", { body });
+  },
+  // ---- Comptes pro ----
+  myProAccount(): Promise<ProAccount> {
+    return request<ProAccount>("GET", "/shop/profile/pro");
+  },
+  requestProAccount(body: ProRequestInput): Promise<ProAccount> {
+    return request<ProAccount>("POST", "/shop/profile/pro", { body });
+  },
+  addProDocuments(kind: ProDocKind, files: File[]): Promise<ProAccount> {
+    const form = new FormData();
+    form.append("kind", kind);
+    for (const f of files) form.append("files", f);
+    return request<ProAccount>("POST", "/shop/profile/pro/documents", { body: form });
+  },
+  deleteProDocument(id: string): Promise<ProAccount> {
+    return request<ProAccount>("DELETE", `/shop/profile/pro/documents/${id}`);
+  },
+  /** Contenu d'un justificatif (privé : récupéré avec le jeton, jamais par une URL publique). */
+  proDocumentBlob(id: string, admin = false): Promise<Blob> {
+    return fetchBlobWithAuth(
+      buildUrl(admin ? `/marketplace/pro-accounts/documents/${id}/file` : `/shop/profile/pro/documents/${id}/file`),
+    );
+  },
+  adminProAccounts(status?: "pending" | "approved" | "rejected"): Promise<{ items: ProAccount[]; counts: Record<"pending" | "approved" | "rejected", number> }> {
+    return request("GET", "/marketplace/pro-accounts", { query: { status } });
+  },
+  decideProAccount(clientId: string, status: "approved" | "rejected" | "none", note?: string | null): Promise<ProAccount> {
+    return request<ProAccount>("POST", `/marketplace/pro-accounts/${clientId}/decision`, { body: { status, note: note || null } });
+  },
+
+  // ---- Retours ----
+  myOrderReturns(orderId: string): Promise<OrderReturnsInfo> {
+    return request<OrderReturnsInfo>("GET", `/shop/orders/${orderId}/returns`);
+  },
+  createReturn(orderId: string, body: ReturnCreateInput): Promise<OrderReturn> {
+    return request<OrderReturn>("POST", `/shop/orders/${orderId}/returns`, { body });
+  },
+  adminReturns(query: { status?: string; open_only?: boolean; page?: number; limit?: number } = {}): Promise<{
+    items: OrderReturn[]; total: number; page: number; limit: number; pages: number; counts: Record<string, number>;
+  }> {
+    return request("GET", "/marketplace/returns", { query });
+  },
+  adminOrderReturns(orderId: string): Promise<OrderReturn[]> {
+    return request<OrderReturn[]>("GET", `/catalogue-orders/${orderId}/returns`);
+  },
+  returnAction(id: string, body: ReturnActionInput): Promise<OrderReturn> {
+    return request<OrderReturn>("POST", `/marketplace/returns/${id}/action`, { body });
+  },
+
+  // ---- VIN / photos dans la messagerie ----
+  lookupVin(vin: string): Promise<VinLookup> {
+    return request<VinLookup>("GET", `/shop/vin/${encodeURIComponent(vin)}`);
+  },
+  sendMyPhoto(
+    conversationId: string, file: File, body?: string, orderId?: string | null, replyToId?: string | null,
+  ): Promise<ConversationDetail> {
+    const form = new FormData();
+    form.append("file", file);
+    if (body) form.append("body", body);
+    if (orderId) form.append("order_id", orderId);
+    if (replyToId) form.append("reply_to_id", replyToId);
+    return request<ConversationDetail>("POST", `/shop/conversations/${conversationId}/photo`, { body: form });
+  },
+  sendAdminPhoto(
+    conversationId: string, file: File, body?: string, orderId?: string | null, replyToId?: string | null,
+  ): Promise<ConversationDetail> {
+    const form = new FormData();
+    form.append("file", file);
+    if (body) form.append("body", body);
+    if (orderId) form.append("order_id", orderId);
+    if (replyToId) form.append("reply_to_id", replyToId);
+    return request<ConversationDetail>("POST", `/conversations/${conversationId}/photo`, { body: form });
+  },
+
+  marketplaceDashboard(days: number): Promise<MarketplaceDashboard> {
+    return request<MarketplaceDashboard>("GET", "/marketplace/dashboard", { query: { days } });
+  },
+  /** Remise au comptoir : code de retrait du client ; encaisse les espèces si la commande n'est pas payée. */
+  handoverShopOrder(id: string, code: string, note?: string | null): Promise<ShopOrderAdmin> {
+    return request<ShopOrderAdmin>("POST", `/catalogue-orders/${id}/handover`, { body: { code, note: note || null } });
+  },
+  recordCashPayment(id: string, note?: string | null): Promise<ShopOrderAdmin> {
+    return request<ShopOrderAdmin>("POST", `/catalogue-orders/${id}/cash-payment`, { body: { note: note || null } });
+  },
+  refreshShopOrderPayment(id: string): Promise<ShopOrderAdmin> {
+    return request<ShopOrderAdmin>("POST", `/catalogue-orders/${id}/payment/refresh`, {});
+  },
+  adminReviews(
+    query: { page?: number; limit?: number; rating?: number; replied?: boolean; search?: string } = {},
+  ): Promise<Page<OrderReview>> {
+    return request<Page<OrderReview>>("GET", "/catalogue-orders/reviews", { query });
+  },
+  adminReviewsSummary(): Promise<ReviewSummary> {
+    return request<ReviewSummary>("GET", "/catalogue-orders/reviews/summary");
+  },
+  adminProductReviews(
+    query: { page?: number; limit?: number; rating?: number; max_rating?: number; hidden?: boolean; replied?: boolean; search?: string; item_id?: string } = {},
+  ): Promise<Page<ProductReview>> {
+    return request<Page<ProductReview>>("GET", "/product-reviews", { query });
+  },
+  adminProductReviewsSummary(): Promise<ProductReviewAdminSummary> {
+    return request<ProductReviewAdminSummary>("GET", "/product-reviews/summary");
+  },
+  replyProductReview(id: string, reply: string | null): Promise<ProductReview> {
+    return request<ProductReview>("PUT", `/product-reviews/${id}/reply`, { body: { reply } });
+  },
+  // ---- Synonymes de la recherche ----
+  searchSynonyms(): Promise<SearchSynonym[]> {
+    return request<SearchSynonym[]>("GET", "/search-synonyms");
+  },
+  saveSearchSynonym(body: { words: string[]; note?: string | null }, id?: string): Promise<SearchSynonym> {
+    return id
+      ? request<SearchSynonym>("PUT", `/search-synonyms/${id}`, { body })
+      : request<SearchSynonym>("POST", "/search-synonyms", { body });
+  },
+  deleteSearchSynonym(id: string): Promise<void> {
+    return request<void>("DELETE", `/search-synonyms/${id}`);
+  },
+  // ---- Statuts de la boutique ----
+  shopStatuses(): Promise<ShopStatus[]> {
+    return request<ShopStatus[]>("GET", "/shop/statuses");
+  },
+  // Audience mesurée par client : rien à envoyer pour un visiteur sans compte.
+  async recordStatusEvent(id: string, kind: "view" | "click" | "share"): Promise<void> {
+    if (!getToken()) return;
+    return request<void>("POST", `/shop/statuses/${id}/events`, { body: { kind } });
+  },
+  adminStatuses(): Promise<AdminStatus[]> {
+    return request<AdminStatus[]>("GET", "/statuses");
+  },
+  createStatus(data: StatusInput, file: File): Promise<AdminStatus> {
+    const form = new FormData();
+    form.append("data", JSON.stringify(data));
+    form.append("file", file);
+    return request<AdminStatus>("POST", "/statuses", { body: form });
+  },
+  updateStatus(id: string, body: StatusInput): Promise<AdminStatus> {
+    return request<AdminStatus>("PUT", `/statuses/${id}`, { body });
+  },
+  stopStatus(id: string): Promise<AdminStatus> {
+    return request<AdminStatus>("POST", `/statuses/${id}/stop`);
+  },
+  deleteStatus(id: string): Promise<void> {
+    return request<void>("DELETE", `/statuses/${id}`);
+  },
+  // ---- Vidéos de la boutique ----
+  videoFeed(query: { since?: string; offset?: number; limit?: number; first?: string } = {}): Promise<VideoFeedPage> {
+    return request<VideoFeedPage>("GET", "/shop/videos", { query });
+  },
+  async recordVideoEvent(id: string, kind: VideoEventKind): Promise<void> {
+    if (!getToken()) return;
+    return request<void>("POST", `/shop/videos/${id}/events`, { body: { kind } });
+  },
+  likeVideo(id: string, liked: boolean): Promise<Pick<ShopVideo, "liked" | "like_count">> {
+    return request("PUT", `/shop/videos/${id}/like`, { body: { liked } });
+  },
+  adminVideos(): Promise<AdminVideo[]> {
+    return request<AdminVideo[]>("GET", "/videos");
+  },
+  createVideo(data: VideoInput, file: File): Promise<AdminVideo> {
+    const form = new FormData();
+    form.append("data", JSON.stringify(data));
+    form.append("file", file);
+    return request<AdminVideo>("POST", "/videos", { body: form });
+  },
+  updateVideo(id: string, body: VideoInput): Promise<AdminVideo> {
+    return request<AdminVideo>("PUT", `/videos/${id}`, { body });
+  },
+  deleteVideo(id: string): Promise<void> {
+    return request<void>("DELETE", `/videos/${id}`);
+  },
+  // ---- Table VIN Kickas ----
+  vinPatterns(
+    query: { page?: number; limit?: number; status?: VinPatternStatus; search?: string } = {},
+  ): Promise<VinPatternPage> {
+    return request<VinPatternPage>("GET", "/vin-patterns", { query });
+  },
+  reviewVinPattern(id: string, status: VinPatternStatus): Promise<VinPattern> {
+    return request<VinPattern>("PATCH", `/vin-patterns/${id}`, { body: { status } });
+  },
+  createVinPattern(body: { vin?: string; wmi?: string; vds?: string; vehicle_model_id: string }): Promise<VinPattern> {
+    return request<VinPattern>("POST", "/vin-patterns", { body });
+  },
+  setProductReviewHidden(id: string, hidden: boolean): Promise<ProductReview> {
+    return request<ProductReview>("PUT", `/product-reviews/${id}/visibility`, { body: { hidden } });
+  },
+  replyReview(orderId: string, reply: string): Promise<OrderReview> {
+    return request<OrderReview>("PUT", `/catalogue-orders/${orderId}/review/reply`, { body: { reply } });
+  },
+  adminPickupPoints(): Promise<PickupPoint[]> {
+    return request<PickupPoint[]>("GET", "/pickup-points");
+  },
+  savePickupPoint(body: PickupPointInput, id?: string): Promise<PickupPoint> {
+    return id
+      ? request<PickupPoint>("PUT", `/pickup-points/${id}`, { body })
+      : request<PickupPoint>("POST", "/pickup-points", { body });
+  },
+  deletePickupPoint(id: string): Promise<void> {
+    return request<void>("DELETE", `/pickup-points/${id}`);
+  },
+  shopOrderInvoiceUrl(id: string): string {
+    return buildUrl(`/catalogue-orders/${id}/invoice/pdf`);
+  },
+  changeShopOrderStatus(
+    id: string,
+    body: {
+      status: Exclude<ShopOrderStatus, "pending" | "offered">;
+      admin_notes?: string | null;
+      estimated_delivery_date?: string | null;
+      carrier?: string | null;
+      courier_name?: string;
+      courier_phone?: string;
+      courier_vehicle?: string | null;
+    },
+  ): Promise<ShopOrderAdmin> {
+    return request<ShopOrderAdmin>("POST", `/catalogue-orders/${id}/status`, { body });
+  },
+  updateShopOrderShipping(
+    id: string,
+    body: { carrier: string | null; courier_name: string; courier_phone: string; courier_vehicle: string | null },
+  ): Promise<ShopOrderAdmin> {
+    return request<ShopOrderAdmin>("PUT", `/catalogue-orders/${id}/shipping`, { body });
+  },
+  convertShopOrder(id: string, vat_applicable?: boolean): Promise<ShopOrderAdmin> {
+    return request<ShopOrderAdmin>("POST", `/catalogue-orders/${id}/convert`, {
+      body: vat_applicable === undefined ? {} : { vat_applicable },
+    });
+  },
 };
 
 
-// Télécharge un fichier protégé en envoyant le token, puis déclenche le download.
-// Remplace les <a href> directs qui ne passent pas l'Authorization header.
-// Télécharge un fichier protégé en envoyant le token, puis déclenche le download.
-// Remplace les <a href> directs qui ne passent pas l'Authorization header.
-export async function downloadWithAuth(url: string, filename: string, _retry = false): Promise<void> {
+// Récupère un fichier protégé (envoie le token, un refresh sur 401).
+export async function fetchBlobWithAuth(url: string, _retry = false): Promise<Blob> {
   const token = getToken();
   let res: Response;
   try {
@@ -946,7 +1608,7 @@ export async function downloadWithAuth(url: string, filename: string, _retry = f
   if (res.status === 401 && !_retry) {
     const newAccess = await refreshAccess();
     if (newAccess) {
-      return downloadWithAuth(url, filename, true);
+      return fetchBlobWithAuth(url, true);
     }
     clearToken();
     if (onUnauthorized) onUnauthorized();
@@ -959,8 +1621,11 @@ export async function downloadWithAuth(url: string, filename: string, _retry = f
     }
     throw new ApiError(res.status, "Téléchargement impossible.");
   }
+  return res.blob();
+}
 
-  const blob = await res.blob();
+// Enregistre un blob sur l'appareil sous le nom donné.
+export function saveBlob(blob: Blob, filename: string): void {
   const objectUrl = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = objectUrl;
@@ -968,6 +1633,11 @@ export async function downloadWithAuth(url: string, filename: string, _retry = f
   document.body.appendChild(a);
   a.click();
   a.remove();
-  URL.revokeObjectURL(objectUrl);
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+}
+
+// Télécharge un fichier protégé (remplace les <a href> directs qui ne passent pas l'Authorization header).
+export async function downloadWithAuth(url: string, filename: string): Promise<void> {
+  saveBlob(await fetchBlobWithAuth(url), filename);
 }
 

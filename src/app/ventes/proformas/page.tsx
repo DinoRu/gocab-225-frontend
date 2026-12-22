@@ -24,6 +24,7 @@ import {
 import { ProductCombobox } from "@/components/ProductCombobox";
 import {
   DocumentPreview,
+  clientDetailLines,
   type DocumentModel,
 } from "@/components/DocumentPreview";
 import { VAT_RATE } from "@/lib/company";
@@ -293,6 +294,7 @@ function ProformaDetail({
         number: data!.proforma_number,
         date: data!.proforma_date,
         client_name: data!.client_name,
+        client_details: clientDetailLines(data!),
         columns: { qty: "Qté", unit_price: "Prix unitaire" },
         lines: data!.items.map((it) => ({
           designation: it.designation,
@@ -311,6 +313,7 @@ function ProformaDetail({
       number: data!.proforma_number,
       date: data!.proforma_date,
       client_name: data!.client_name,
+      client_details: clientDetailLines(data!),
       columns: { qty: "Qté", unit_price: "Prix unitaire" },
       lines: data!.items.map((it) => ({
         designation: it.designation,
@@ -383,6 +386,7 @@ function ProformaDetail({
               }}
             >
               <Field label="Client" value={data.client_name} />
+              {data.client_ncc && <Field label="NCC" value={data.client_ncc} />}
               <Field label="Date" value={formatDate(data.proforma_date)} />
               <Field label="Total" value={formatFCFA(data.total)} />
               <div>

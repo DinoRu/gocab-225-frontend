@@ -6,6 +6,7 @@ import { api, ApiError } from "@/lib/api";
 import { useAsync } from "@/lib/useAsync";
 import { formatFCFA } from "@/lib/format";
 import type { TariffArticle, TariffArticleInput } from "@/lib/types";
+import { TariffComparisonButton } from "@/components/TariffComparisonButton";
 import {
   ConfirmDialog,
   EmptyState,
@@ -74,9 +75,12 @@ export default function TariffArticlesPage() {
             Les pièces dont vous suivez les prix fournisseurs
           </div>
         </div>
-        <button className="btn btn-primary" onClick={() => setCreating(true)}>
-          + Nouvel article
-        </button>
+        <div className="row-flex">
+          <TariffComparisonButton />
+          <button className="btn btn-primary" onClick={() => setCreating(true)}>
+            + Nouvel article
+          </button>
+        </div>
       </div>
 
       <div className="toolbar">

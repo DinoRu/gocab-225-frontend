@@ -16,6 +16,7 @@ export type DocumentModel = {
   number: string; // PRO-2026-001
   date: string;
   client_name: string;
+  client_details?: string[]; // NCC, adresse, téléphone, email du client
   meta?: { label: string; value: string }[]; // lignes d'en-tête additionnelles (ex: "Vente liée")
   columns: { qty: string; unit_price: string }; // libellés colonnes ("Qté" / "Qté livrée")
   lines: PreviewLine[];
@@ -29,6 +30,21 @@ export type DocumentModel = {
   footer_note?: string; // "Ce document est une facture proforma…"
   show_prices?: boolean; // le BL peut vouloir masquer, mais ici on montre
 };
+
+// Lignes d'identification du client pour l'en-tête des documents (vides ignorées).
+export function clientDetailLines(c: {
+  client_ncc?: string | null;
+  client_address?: string | null;
+  client_phone?: string | null;
+  client_email?: string | null;
+}): string[] {
+  return [
+    c.client_ncc && `NCC : ${c.client_ncc}`,
+    c.client_address,
+    c.client_phone && `Tél : ${c.client_phone}`,
+    c.client_email,
+  ].filter((l): l is string => !!l);
+}
 
 export function DocumentPreview({
   model,
@@ -80,6 +96,11 @@ export function DocumentPreview({
             <div>
               <strong>Client :</strong> {model.client_name}
             </div>
+            {model.client_details?.map((l, i) => (
+              <div key={i} className="doc-client-line">
+                {l}
+              </div>
+            ))}
           </div>
           <div style={{ textAlign: "right" }}>
             <div>

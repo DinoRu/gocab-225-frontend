@@ -1,8 +1,8 @@
 <div align="center">
 
-# 🖥️ GOCAB 225 — Interface de gestion
+# 🖥️ Kickas — Interface de gestion
 
-**Interface web** du système de gestion des pièces détachées automobiles GOCAB 225 — commandes, inventaire, approvisionnement et paiements fournisseurs.
+**Interface web** du système de gestion des pièces détachées automobiles Kickas — commandes, inventaire, approvisionnement et paiements fournisseurs.
 
 [![Next.js](https://img.shields.io/badge/Next.js-14-000000?logo=next.js&logoColor=white)](https://nextjs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
@@ -15,7 +15,7 @@
 
 ## 📋 À propos
 
-Ce dépôt contient le **frontend** de GOCAB 225 : une application web construite avec **Next.js** (App Router) et **TypeScript**. Elle consomme l'API backend (FastAPI) et offre une interface complète pour la gestion quotidienne des pièces détachées.
+Ce dépôt contient le **frontend** de Kickas : une application web construite avec **Next.js** (App Router) et **TypeScript**. Elle consomme l'API backend (FastAPI) et offre une interface complète pour la gestion quotidienne des pièces détachées.
 
 L'interface s'adapte au **rôle** de l'utilisateur connecté : un administrateur voit l'ensemble des modules, un magasinier accède à un périmètre restreint (inventaire, besoins d'approvisionnement, consultation du catalogue).
 
@@ -53,7 +53,7 @@ L'interface s'adapte au **rôle** de l'utilisateur connecté : un administrateur
 ### Prérequis
 
 - [Node.js](https://nodejs.org/) 18.17+ (ou 20+)
-- Le **backend** GOCAB 225 en cours d'exécution (voir son dépôt)
+- Le **backend** Kickas en cours d'exécution (voir son dépôt)
 
 ### 1. Installer les dépendances
 
@@ -150,10 +150,10 @@ src/
 
 ## 📄 Licence
 
-Projet **propriétaire** — GOCAB 225. Tous droits réservés. Usage interne uniquement.
+Projet **propriétaire** — Kickas, un produit de DFG Group. Tous droits réservés. Usage interne uniquement.
 
 ---
 
 <div align="center">
-<sub>Construit avec soin pour GOCAB 225 · Abidjan, Côte d'Ivoire</sub>
+<sub>Construit avec soin pour Kickas · Abidjan, Côte d'Ivoire</sub>
 </div>

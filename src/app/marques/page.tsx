@@ -13,6 +13,7 @@ import {
   Modal,
   useToast,
 } from "@/components/ui";
+import { ImageSlot } from "@/components/ImageSlot";
 
 export default function BrandsPage() {
   const toast = useToast();
@@ -76,6 +77,7 @@ export default function BrandsPage() {
         <table>
           <thead>
             <tr>
+              <th style={{ width: 80 }}>Logo</th>
               <th>Nom</th>
               <th>Créée le</th>
               <th className="actions">Actions</th>
@@ -84,19 +86,27 @@ export default function BrandsPage() {
           <tbody>
             {brands.loading && !brands.data ? (
               <tr>
-                <td colSpan={3}>
+                <td colSpan={4}>
                   <Loading />
                 </td>
               </tr>
             ) : brands.data && brands.data.items.length === 0 ? (
               <tr>
-                <td colSpan={3}>
+                <td colSpan={4}>
                   <EmptyState message="Aucune marque" hint="Créez votre première marque." />
                 </td>
               </tr>
             ) : (
               brands.data?.items.map((b) => (
                 <tr key={b.id}>
+                  <td>
+                    <ImageSlot
+                      url={b.logo_url}
+                      label={`logo ${b.name}`}
+                      onUpload={(f) => api.uploadBrandLogo(b.id, f).then(brands.reload)}
+                      onRemove={() => api.deleteBrandLogo(b.id).then(brands.reload)}
+                    />
+                  </td>
                   <td style={{ fontWeight: 500 }}>{b.name}</td>
                   <td className="muted">{formatDate(b.created_at)}</td>
                   <td className="actions">
