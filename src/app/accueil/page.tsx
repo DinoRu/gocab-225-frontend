@@ -6,22 +6,23 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 
 export default function AccueilPage() {
-  const { user, isAdmin, isCentre } = useAuth();
+  const { user, isAdmin, isCentre, isClient } = useAuth();
 
   const router = useRouter();
 
   // Un centre n'a qu'un module : on l'y envoie, il n'a rien à faire sur l'accueil.
   useEffect(() => {
     if (isCentre) router.replace("/centres");
-  }, [isCentre, router]);
+    if (isClient) router.replace("/boutique");
+  }, [isCentre, isClient, router]);
 
-  if (isCentre) return null; // évite le flash de l'accueil avant la redirection
+  if (isCentre || isClient) return null; // évite le flash de l'accueil avant la redirection
 
   return (
     <div className="home-wrap">
       <div className="home-head">
         <div className="home-brand">
-          GOCAB<span> 225</span>
+          Kick<span>as</span>
         </div>
         <p className="home-welcome">
           Bonjour {user?.full_name || user?.username} — choisissez votre espace
@@ -127,6 +128,32 @@ export default function AccueilPage() {
             <span className="home-tile-title">Tarifs fournisseurs</span>
             <span className="home-tile-sub">
               Prix d'achat par fournisseur, comparaison, historique
+            </span>
+          </Link>
+        )}
+
+        {isAdmin && (
+          <Link href="/catalogue" className="home-tile">
+            <span className="home-tile-icon catalogue">
+              <svg
+                width="30"
+                height="30"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+                <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+                <line x1="9" y1="7" x2="16" y2="7" />
+                <line x1="9" y1="11" x2="14" y2="11" />
+              </svg>
+            </span>
+            <span className="home-tile-title">Boutique</span>
+            <span className="home-tile-sub">
+              Fiches pièces, commandes en ligne, paiements, points de retrait, avis clients
             </span>
           </Link>
         )}

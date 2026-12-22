@@ -22,6 +22,7 @@ import {
 } from "@/components/ui";
 import {
   DocumentPreview,
+  clientDetailLines,
   type DocumentModel,
 } from "@/components/DocumentPreview";
 import { formatQtyUnit } from "@/lib/units";
@@ -237,6 +238,7 @@ function DeliveryDetail({ id, onClose }: { id: string; onClose: () => void }) {
       number: data!.delivery_number,
       date: data!.delivery_date,
       client_name: data!.client_name,
+      client_details: clientDetailLines(data!),
       meta: [{ label: "Vente liée", value: data!.sale_number }],
       columns: { qty: "Qté livrée", unit_price: "Prix unitaire" },
       lines: data!.items.map((it) => ({
@@ -296,6 +298,7 @@ function DeliveryDetail({ id, onClose }: { id: string; onClose: () => void }) {
             }}
           >
             <Field label="Client" value={data.client_name} />
+            {data.client_ncc && <Field label="NCC" value={data.client_ncc} />}
             <Field label="Date" value={formatDate(data.delivery_date)} />
             <Field label="Vente liée" value={data.sale_number} />
             <Field label="Total livré" value={formatFCFA(data.total)} />

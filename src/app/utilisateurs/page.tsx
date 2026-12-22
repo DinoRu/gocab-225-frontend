@@ -5,7 +5,7 @@ import { api, ApiError } from "@/lib/api";
 import { useAsync } from "@/lib/useAsync";
 import { useAuth } from "@/lib/auth";
 import { formatDate } from "@/lib/format";
-import type { ManagedUser, UserRole } from "@/lib/types";
+import type { ManagedUser, SalesClient, UserRole } from "@/lib/types";
 import {
   ConfirmDialog,
   EmptyState,
@@ -22,6 +22,7 @@ const ROLE_LABEL: Record<UserRole, string> = {
   admin: "Administrateur",
   magazinier: "Magazinier",
   centre: "Centre",
+  client: "Client boutique",
 };
 
 export default function UsersPage() {
@@ -39,6 +40,10 @@ export default function UsersPage() {
   const [deleting, setDeleting] = useState<ManagedUser | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
+  // Fiches clients (module ventes) : pour afficher et choisir le rattachement des comptes « client ».
+  const salesClients = useAsync(() => api.listSalesClients({ limit: 1000 }), []);
+  const clientName = (id: string | null) =>
+    id ? salesClients.data?.items.find((c) => c.id === id)?.name ?? "—" : null;
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -134,6 +139,8 @@ export default function UsersPage() {
             <option value="">Tous</option>
             <option value="admin">Administrateur</option>
             <option value="magazinier">Magazinier</option>
+            <option value="centre">Centre</option>
+            <option value="client">Client boutique</option>
           </select>
         </div>
         <div className="field">
@@ -199,11 +206,18 @@ export default function UsersPage() {
                           "role-badge " +
                           (u.role === "admin"
                             ? "role-admin"
-                            : "role-magazinier")
+                            : u.role === "client"
+                              ? "role-client"
+                              : "role-magazinier")
                         }
                       >
                         {ROLE_LABEL[u.role]}
                       </span>
+                      {u.role === "client" && (
+                        <div className="muted" style={{ fontSize: 11.5, marginTop: 2 }}>
+                          {clientName(u.client_id)}
+                        </div>
+                      )}
                     </td>
                     <td>
                       {u.is_active ? (
@@ -266,6 +280,7 @@ export default function UsersPage() {
 
       {creating && (
         <UserForm
+          clients={salesClients.data?.items ?? []}
           onClose={() => setCreating(false)}
           onSaved={() => {
             setCreating(false);
@@ -278,6 +293,7 @@ export default function UsersPage() {
       {editing && (
         <UserForm
           user={editing}
+          clients={salesClients.data?.items ?? []}
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null);
@@ -314,10 +330,12 @@ export default function UsersPage() {
 // ---------- Formulaire création / édition ----------
 function UserForm({
   user,
+  clients,
   onClose,
   onSaved,
 }: {
   user?: ManagedUser;
+  clients: SalesClient[];
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -326,6 +344,7 @@ function UserForm({
   const [fullName, setFullName] = useState(user?.full_name ?? "");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState<UserRole>(user?.role ?? "magazinier");
+  const [clientId, setClientId] = useState(user?.client_id ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -347,12 +366,18 @@ function UserForm({
         return;
       }
     }
+    if (role === "client" && !clientId) {
+      setError("Un compte client doit être rattaché à une fiche client.");
+      return;
+    }
+    const link = role === "client" ? clientId : null;
     setBusy(true);
     try {
       if (isEdit) {
         await api.updateUser(user!.id, {
           full_name: fullName.trim() || null,
           role,
+          client_id: link,
         });
       } else {
         await api.createUser({
@@ -360,6 +385,7 @@ function UserForm({
           password,
           full_name: fullName.trim() || null,
           role,
+          client_id: link,
         });
       }
       onSaved();
@@ -441,10 +467,39 @@ function UserForm({
             onChange={(e) => setRole(e.target.value as UserRole)}
           >
             <option value="magazinier">Magazinier</option>
+            <option value="centre">Centre</option>
+            <option value="client">Client boutique</option>
             <option value="admin">Administrateur</option>
           </select>
         </div>
+
+        {role === "client" && (
+          <div className="field">
+            <label>
+              Fiche client <span className="required">*</span>
+            </label>
+            <select
+              className="select"
+              value={clientId}
+              onChange={(e) => setClientId(e.target.value)}
+            >
+              <option value="">Choisir un client…</option>
+              {clients.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
       </div>
+
+      {role === "client" && (
+        <p className="muted" style={{ fontSize: 12, marginTop: 12 }}>
+          Un compte client n&apos;accède qu&apos;à la boutique : il consulte les fiches publiées,
+          passe commande et suit ses commandes au nom de la fiche client choisie.
+        </p>
+      )}
 
       {role === "admin" && (
         <p className="muted" style={{ fontSize: 12, marginTop: 12 }}>

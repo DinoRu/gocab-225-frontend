@@ -99,19 +99,20 @@ export default function SalesClientsPage() {
               <th>Contact</th>
               <th>Téléphone</th>
               <th>Email</th>
+              <th>NCC</th>
               <th className="actions">Actions</th>
             </tr>
           </thead>
           <tbody>
             {clients.loading && !clients.data ? (
               <tr>
-                <td colSpan={5}>
+                <td colSpan={6}>
                   <Loading />
                 </td>
               </tr>
             ) : clients.data && clients.data.items.length === 0 ? (
               <tr>
-                <td colSpan={5}>
+                <td colSpan={6}>
                   <EmptyState
                     message="Aucun client"
                     hint="Ajoutez votre première entreprise cliente."
@@ -125,6 +126,7 @@ export default function SalesClientsPage() {
                   <td>{c.contact_name || <span className="muted">—</span>}</td>
                   <td>{c.phone || <span className="muted">—</span>}</td>
                   <td>{c.email || <span className="muted">—</span>}</td>
+                  <td className="mono">{c.ncc || <span className="muted">—</span>}</td>
                   <td className="actions">
                     <Link className="btn-link" href={`/ventes/clients/${c.id}`}>
                       Grand livre
@@ -198,6 +200,8 @@ function ClientForm({
   const [contact, setContact] = useState(client?.contact_name ?? "");
   const [phone, setPhone] = useState(client?.phone ?? "");
   const [email, setEmail] = useState(client?.email ?? "");
+  const [ncc, setNcc] = useState(client?.ncc ?? "");
+  const [address, setAddress] = useState(client?.address ?? "");
   const [notes, setNotes] = useState(client?.notes ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -213,6 +217,8 @@ function ClientForm({
       contact_name: contact.trim() || null,
       phone: phone.trim() || null,
       email: email.trim() || null,
+      ncc: ncc.trim() || null,
+      address: address.trim() || null,
       notes: notes.trim() || null,
     };
     setBusy(true);
@@ -275,15 +281,43 @@ function ClientForm({
           />
         </div>
       </div>
+      <div
+        className="form-grid"
+        style={{ gridTemplateColumns: "1fr 1fr", marginBottom: 12 }}
+      >
+        <div className="field">
+          <label>Email</label>
+          <input
+            className="input"
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+        </div>
+        <div className="field">
+          <label>NCC (compte contribuable)</label>
+          <input
+            className="input mono"
+            maxLength={50}
+            value={ncc}
+            onChange={(e) => setNcc(e.target.value)}
+            placeholder="Facultatif"
+          />
+        </div>
+      </div>
       <div className="field" style={{ marginBottom: 12 }}>
-        <label>Email</label>
+        <label>Adresse</label>
         <input
           className="input"
-          type="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
+          maxLength={255}
+          value={address}
+          onChange={(e) => setAddress(e.target.value)}
+          placeholder="Ville, quartier, rue…"
         />
       </div>
+      <p className="muted" style={{ fontSize: 12, margin: "0 0 12px" }}>
+        Le NCC et l&apos;adresse apparaissent sur les proformas et bons de livraison.
+      </p>
       <div className="field">
         <label>Notes</label>
         <textarea

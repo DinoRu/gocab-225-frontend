@@ -123,7 +123,7 @@ export default function DashboardPage() {
                       }))}
                       margin={{ top: 8, right: 8, left: -12, bottom: 0 }}
                     >
-                      <CartesianGrid strokeDasharray="3 3" stroke="#eef0f3" />
+                      <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
                       <XAxis dataKey="month" tick={{ fontSize: 11 }} />
                       <YAxis tick={{ fontSize: 11 }} />
                       <Tooltip formatter={(v: number) => formatNumber(v)} />
