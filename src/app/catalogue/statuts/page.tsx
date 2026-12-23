@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { api, ApiError, apiAssetUrl } from "@/lib/api";
+import { FEATURES } from "@/lib/features";
 import { formatDateTime, parseApiDate } from "@/lib/shop";
 import { useAsync } from "@/lib/useAsync";
 import type { AdminStatus, StatusAction } from "@/lib/types";
@@ -55,6 +56,11 @@ export default function StatusesPage() {
             Photos et courtes vidéos en bulle, en haut de l&apos;accueil de l&apos;application et du site. Elles
             disparaissent seules à la date choisie.
           </div>
+          {!FEATURES.statuses && (
+            <div className="sub" role="note">
+              <strong>Masqués pour l&apos;instant :</strong> les clients ne voient pas ces statuts, même en ligne.
+            </div>
+          )}
         </div>
         <button className="btn btn-primary" onClick={() => setEditing("new")}>
           Nouveau statut

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { FEATURES } from "@/lib/features";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatFCFA } from "@/lib/format";
@@ -349,9 +350,11 @@ function CategoryBar({ categories }: { categories: string[] }) {
         <Suspense fallback={null}>
           <CategoryLinks categories={categories} />
         </Suspense>
-        <Link href="/boutique/videos" className="sh-garage">
-          <VideoIcon /> Vidéos
-        </Link>
+        {FEATURES.videos && (
+          <Link href="/boutique/videos" className="sh-garage">
+            <VideoIcon /> Vidéos
+          </Link>
+        )}
         {isClient && (
           <Link href="/boutique/compte/garage" className="sh-garage">
             <CarIcon /> Mon garage

@@ -12,6 +12,7 @@ import { CONDITION_LABELS } from "@/components/shop/PartCondition";
 import { ShopHero } from "@/components/shop/ShopHero";
 import { StatusBubbles } from "@/components/shop/StatusBubbles";
 import { VideoStrip } from "@/components/shop/VideoStrip";
+import { FEATURES } from "@/lib/features";
 import { useCart } from "@/components/shop/CartContext";
 import type { PartCondition } from "@/lib/types";
 import {
@@ -156,7 +157,7 @@ function ShopCatalogue() {
 
   return (
     <>
-      {!brandId && !universal && !q && <StatusBubbles />}
+      {FEATURES.statuses && !brandId && !universal && !q && <StatusBubbles />}
       {!brandId && !universal && !q && (
         <ShopHero
           facets={facets.data}
@@ -168,7 +169,7 @@ function ShopCatalogue() {
           onSearch={(text) => go({ q: text })}
         />
       )}
-      {!brandId && !universal && !q && !category && <VideoStrip />}
+      {FEATURES.videos && !brandId && !universal && !q && !category && <VideoStrip />}
 
       {vehicles && vehicles.length > 0 && (
         <div className="shop-garage">

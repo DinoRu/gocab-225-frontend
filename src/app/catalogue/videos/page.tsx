@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { api, ApiError, apiAssetUrl } from "@/lib/api";
+import { FEATURES } from "@/lib/features";
 import { formatDateTime } from "@/lib/shop";
 import { useAsync } from "@/lib/useAsync";
 import type { AdminVideo } from "@/lib/types";
@@ -56,6 +57,11 @@ export default function VideosPage() {
             Vidéos plein écran que les clients font défiler, dans l&apos;application et sur le site. Elles restent en
             ligne jusqu&apos;à ce que vous les retiriez.
           </div>
+          {!FEATURES.videos && (
+            <div className="sub" role="note">
+              <strong>Masquées pour l&apos;instant :</strong> les clients ne voient pas ces vidéos, même publiées.
+            </div>
+          )}
         </div>
         <button className="btn btn-primary" onClick={() => setEditing("new")}>
           Nouvelle vidéo

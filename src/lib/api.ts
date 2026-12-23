@@ -98,6 +98,7 @@ import type {
   ShopOrder,
   ShopOrderAdmin,
   FulfillmentChoice,
+  CatalogueDemandRow,
   MarketplaceDashboard,
   OrderReview,
   PaymentOperator,
@@ -1437,6 +1438,10 @@ export const api = {
 
   marketplaceDashboard(days: number): Promise<MarketplaceDashboard> {
     return request<MarketplaceDashboard>("GET", "/marketplace/dashboard", { query: { days } });
+  },
+  /** Pièces suivies par les clients, les plus attendues d'abord. */
+  catalogueDemand(): Promise<CatalogueDemandRow[]> {
+    return request<CatalogueDemandRow[]>("GET", "/catalogue-demand");
   },
   /** Remise au comptoir : code de retrait du client ; encaisse les espèces si la commande n'est pas payée. */
   handoverShopOrder(id: string, code: string, note?: string | null): Promise<ShopOrderAdmin> {

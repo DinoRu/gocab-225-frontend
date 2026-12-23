@@ -378,7 +378,50 @@ function Dashboard({ d }: { d: MarketplaceDashboard }) {
           </Panel>
         </div>
       </div>
+
+      <DemandPanel />
     </>
+  );
+}
+
+/** Ce que les clients attendent : « Prévenez-moi » et favoris de l'application. */
+function DemandPanel() {
+  const router = useRouter();
+  const demand = useAsync(() => api.catalogueDemand(), []);
+  return (
+    <Panel title="Pièces attendues par les clients">
+      {demand.error ? (
+        <ErrorBox message={demand.error} />
+      ) : !demand.data ? (
+        <Loading />
+      ) : demand.data.length === 0 ? (
+        <EmptyChart text="Aucune pièce suivie pour l'instant" />
+      ) : (
+        <table>
+          <thead>
+            <tr>
+              <th>Pièce</th>
+              <th className="num">Stock</th>
+              <th className="num">Attendent le stock</th>
+              <th className="num">Favoris</th>
+            </tr>
+          </thead>
+          <tbody>
+            {demand.data.map((i) => (
+              <tr key={i.item_id} className="clickable" onClick={() => router.push(`/catalogue/${i.item_id}`)}>
+                <td>
+                  <span className="mono" style={{ fontSize: 11.5 }}>{i.reference}</span>
+                  <div>{i.designation}</div>
+                </td>
+                <td className="num">{i.stock_quantity > 0 ? formatNumber(i.stock_quantity) : "Rupture"}</td>
+                <td className="num"><strong>{formatNumber(i.waiting)}</strong></td>
+                <td className="num">{formatNumber(i.favorites)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </Panel>
   );
 }
 

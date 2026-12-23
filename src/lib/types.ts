@@ -2055,3 +2055,12 @@ export interface VideoInput {
   item_id: string | null;
   is_published: boolean;
 }
+
+export interface CatalogueDemandRow {
+  item_id: string;
+  reference: string;
+  designation: string;
+  stock_quantity: number;
+  waiting: number; // clients « Prévenez-moi »
+  favorites: number;
+}
