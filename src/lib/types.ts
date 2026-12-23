@@ -890,9 +890,9 @@ export interface TariffArticle {
   id: string;
   reference: string | null;
   designation: string;
-  brand_name: string;
-  model_name: string;
-  model_id: string;
+  is_universal: boolean;
+  models: TariffModel[];
+  vehicle: string; // « Suzuki Dzire, Swift · Toyota Yaris » ou « Universel »
   notes: string | null;
   supplier_count: number;
   best_price: string | null;
@@ -903,7 +903,7 @@ export interface TariffArticle {
 export interface TariffArticleInput {
   reference?: string | null;
   designation: string;
-  model_id: string;
+  model_ids: string[]; // vide = pièce universelle
   notes?: string | null;
 }
 
@@ -937,6 +937,7 @@ export interface ArticlePricesView {
   article_id: string;
   designation: string;
   reference: string | null;
+  vehicle: string;
   suppliers: SupplierPriceRow[];
 }
 

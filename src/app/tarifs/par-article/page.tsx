@@ -108,11 +108,12 @@ function ArticlePrices({ articleId }: { articleId: string }) {
           <div className="tariff-article-head">
             <div>
               <div className="tariff-article-title">{data.designation}</div>
-              {data.reference && (
-                <div className="muted mono" style={{ fontSize: 12 }}>
-                  {data.reference}
-                </div>
-              )}
+              <div className="muted" style={{ fontSize: 12 }}>
+                {data.reference && (
+                  <span className="mono">{data.reference} · </span>
+                )}
+                {data.vehicle}
+              </div>
             </div>
             <button
               className="btn btn-primary btn-sm"
